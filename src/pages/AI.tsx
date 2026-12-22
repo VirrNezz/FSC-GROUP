@@ -448,6 +448,3 @@ export function AI() {
     </div>
   );
 }
-```[cite: 7]
-
-Tinggal ganti nama file-nya kalau di proyek kamu masih pakai `AI.tsx`, lalu `git add .`, `git commit -m "tambah fallback model gemini"`, dan `git push` supaya Vercel rebuild otomatis.
