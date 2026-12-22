@@ -16,7 +16,13 @@ const AI_BACKEND_URL = import.meta.env.VITE_AI_BACKEND_URL as string | undefined
 const GEMINI_API_KEY =
   (import.meta.env.VITE_GEMINI_API_KEY as string | undefined) ||
   (import.meta.env.VITE_AI_API_KEY as string | undefined);
-const GEMINI_MODEL = 'gemini-3.5-flash-lite';
+
+// Urutan fallback model: sesuaikan dengan model yang aktif di akun Google AI Studio kamu.
+const GEMINI_MODELS = [
+  'gemini-3.5-flash-lite',
+  'gemini-2.5-flash-lite',
+  'gemini-2.0-flash',
+];
 
 // Mapping ekspresi lokal dari folder /public/AI_Expressions/
 const AI_EXPRESSIONS: Record<ExpressionKey, string> = {
@@ -44,6 +50,10 @@ const INITIAL_MESSAGE: Message = {
 
 function sanitizeReplyText(text: string): string {
   return text.replace(/[*#_`]/g, '').trim();
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 export function AI() {
@@ -108,10 +118,6 @@ export function AI() {
       );
     }
 
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(
-      GEMINI_API_KEY
-    )}`;
-
     const contents = history
       .filter((m) => m.id !== '1' || m.role === 'user')
       .slice(-10)
@@ -125,32 +131,65 @@ export function AI() {
       parts: [{ text: userMessage }],
     });
 
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        systemInstruction: {
-          parts: [{ text: SYSTEM_PROMPT }],
-        },
-        contents,
-      }),
-    });
+    let lastError = 'Terjadi kesalahan saat menghubungi Gemini API.';
 
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      throw new Error(data?.error?.message || 'Terjadi kesalahan saat menghubungi Gemini API.');
+    for (let i = 0; i < GEMINI_MODELS.length; i++) {
+      const model = GEMINI_MODELS[i];
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
+        GEMINI_API_KEY
+      )}`;
+
+      // Coba maksimal 2x per model kalau kena lonjakan trafik sementara.
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const response = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            systemInstruction: {
+              parts: [{ text: SYSTEM_PROMPT }],
+            },
+            contents,
+          }),
+        });
+
+        const data = await response.json().catch(() => ({}));
+
+        if (response.ok) {
+          const parts = data?.candidates?.[0]?.content?.parts;
+          const rawReply = Array.isArray(parts)
+            ? parts.map((p: { text?: string }) => p?.text ?? '').join('')
+            : '';
+
+          if (rawReply.trim()) {
+            return sanitizeReplyText(rawReply);
+          }
+          lastError = 'Respons teks kosong atau tidak sesuai format dari Gemini API.';
+          break;
+        }
+
+        lastError = data?.error?.message || `HTTP ${response.status} pada model ${model}`;
+
+        const isBusy =
+          response.status === 503 ||
+          response.status === 429 ||
+          /high demand|overloaded|resource exhausted|rate limit/i.test(lastError);
+        const isUnavailable =
+          response.status === 404 || /no longer available|not found|not supported/i.test(lastError);
+
+        if (isBusy && attempt === 0) {
+          await sleep(700 * (i + 1));
+          continue;
+        }
+
+        if (isBusy || isUnavailable) {
+          break;
+        }
+
+        throw new Error(lastError);
+      }
     }
 
-    const parts = data?.candidates?.[0]?.content?.parts;
-    const rawReply = Array.isArray(parts)
-      ? parts.map((p: { text?: string }) => p?.text ?? '').join('')
-      : '';
-
-    if (!rawReply.trim()) {
-      throw new Error('Respons teks kosong atau tidak sesuai format dari Gemini API.');
-    }
-
-    return sanitizeReplyText(rawReply);
+    throw new Error(`${lastError} (semua model fallback sudah dicoba)`);
   };
 
   const handleSendMessage = async (textToSend?: string) => {
@@ -409,3 +448,6 @@ export function AI() {
     </div>
   );
 }
+```[cite: 7]
+
+Tinggal ganti nama file-nya kalau di proyek kamu masih pakai `AI.tsx`, lalu `git add .`, `git commit -m "tambah fallback model gemini"`, dan `git push` supaya Vercel rebuild otomatis.
