@@ -16,7 +16,7 @@ const AI_BACKEND_URL = import.meta.env.VITE_AI_BACKEND_URL as string | undefined
 const GEMINI_API_KEY =
   (import.meta.env.VITE_GEMINI_API_KEY as string | undefined) ||
   (import.meta.env.VITE_AI_API_KEY as string | undefined);
-const GEMINI_MODEL = 'gemini-2.5-flash';
+const GEMINI_MODEL = 'gemini-3.5-flash';
 
 // Mapping ekspresi lokal dari folder /public/AI_Expressions/
 const AI_EXPRESSIONS: Record<ExpressionKey, string> = {
