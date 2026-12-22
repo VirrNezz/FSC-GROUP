@@ -19,9 +19,10 @@ const GEMINI_API_KEY =
 
 // Urutan fallback model: sesuaikan dengan model yang aktif di akun Google AI Studio kamu.
 const GEMINI_MODELS = [
+  'gemini-3.8-flash',
   'gemini-3.5-flash-lite',
   'gemini-2.5-flash-lite',
-  'gemini-2.0-flash',
+  'gemini-2.0-flash'
 ];
 
 // Mapping ekspresi lokal dari folder /public/AI_Expressions/
